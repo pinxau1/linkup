@@ -1,0 +1,7 @@
+node_modules/
+/client/dist/
+*.md
+.env
+.env.*
+!.env.example
+
