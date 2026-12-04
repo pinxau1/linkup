@@ -18,6 +18,8 @@ CREATE TABLE cards (
   title VARCHAR(20) NOT NULL,
   body VARCHAR(100) NOT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_on DATE NULL,
+  closed_at DATETIME NULL,
   INDEX idx_cards_user_created (user_id, created_at),
   CONSTRAINT fk_cards_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;

@@ -2,7 +2,7 @@ import { Router } from "express";
 import { pool } from "../db/pool.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { clean } from "../utils/clean.js";
-import { cardSelect, formatCard } from "../db/cards.js";
+import { cardExpired, cardSelect, formatCard, manilaToday } from "../db/cards.js";
 
 export const router = Router();
 
@@ -10,7 +10,7 @@ export const router = Router();
 router.get("/cards", requireAuth, async (req, res, next) => {
   try {
     const [rows] = await pool.execute(
-      `${cardSelect} ORDER BY c.created_at DESC, c.id DESC`,
+      `${cardSelect} WHERE NOT ${cardExpired} ORDER BY c.created_at DESC, c.id DESC`,
       [req.userId, req.userId],
     );
     res.json({ cards: rows.map(formatCard) });
@@ -19,13 +19,13 @@ router.get("/cards", requireAuth, async (req, res, next) => {
   }
 });
 
-// Lists newest eligible cards for the current user's swipe deck.
+// Lists oldest eligible cards for the current user's swipe deck.
 router.get("/cards/deck", requireAuth, async (req, res, next) => {
   try {
     const [rows] = await pool.execute(
-      `${cardSelect} WHERE c.user_id <> ? AND NOT EXISTS
+      `${cardSelect} WHERE c.user_id <> ? AND c.closed_at IS NULL AND NOT ${cardExpired} AND NOT EXISTS
        (SELECT 1 FROM swipes s WHERE s.user_id = ? AND s.card_id = c.id)
-       ORDER BY c.created_at DESC, c.id DESC`,
+       ORDER BY c.created_at ASC, c.id ASC`,
       [req.userId, req.userId, req.userId, req.userId],
     );
     res.json({ cards: rows.map(formatCard) });
@@ -47,10 +47,22 @@ router.post("/cards", requireAuth, async (req, res, next) => {
             "Title must be at most 20 characters and description at most 100.",
         });
     }
+    const expiresOn = req.body.expires_on ?? null;
+    if (expiresOn !== null) {
+      const valid = typeof expiresOn === "string" && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(expiresOn);
+      const date = valid ? new Date(expiresOn + "T00:00:00Z") : null;
+      if (!date || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== expiresOn) {
+        return res.status(400).json({ error: "Enter a valid expiry date." });
+      }
+    }
     const [result] = await pool.execute(
-      "INSERT INTO cards (user_id, title, body) VALUES (?, ?, ?)",
-      [req.userId, title, body],
+      `INSERT INTO cards (user_id, title, body, expires_on)
+       SELECT ?, ?, ?, ? WHERE ? IS NULL OR ? > ${manilaToday}`,
+      [req.userId, title, body, expiresOn, expiresOn, expiresOn],
     );
+    if (!result.affectedRows) {
+      return res.status(400).json({ error: "Choose an expiry date after today in Manila." });
+    }
     const [rows] = await pool.execute(`${cardSelect} WHERE c.id = ?`, [
       req.userId,
       req.userId,
@@ -61,6 +73,34 @@ router.post("/cards", requireAuth, async (req, res, next) => {
     next(error);
   }
 });
+
+// Updates availability without changing the post's expiry or swipe history.
+const updateAvailability = (reopening) => async (req, res, next) => {
+  try {
+    await pool.execute(
+      reopening
+        ? `UPDATE cards c SET closed_at = NULL WHERE c.id = ? AND c.user_id = ? AND NOT ${cardExpired}`
+        : "UPDATE cards SET closed_at = COALESCE(closed_at, UTC_TIMESTAMP()) WHERE id = ? AND user_id = ?",
+      [req.params.id, req.userId],
+    );
+    const [[card]] = await pool.execute(`${cardSelect} WHERE c.id = ?`, [
+      req.userId, req.userId, req.params.id,
+    ]);
+    if (!card) return res.status(404).json({ error: "Card not found." });
+    if (card.user_id !== req.userId) {
+      return res.status(403).json({ error: "Only the card owner can change its availability." });
+    }
+    if (reopening && card.status === "expired") {
+      return res.status(409).json({ error: "Expired posts cannot be reopened.", code: "CARD_UNAVAILABLE" });
+    }
+    res.json({ card: formatCard(card) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+router.patch("/cards/:id/close", requireAuth, updateAvailability(false));
+router.patch("/cards/:id/reopen", requireAuth, updateAvailability(true));
 
 // Deletes a card only when it belongs to the current user.
 router.delete("/cards/:id", requireAuth, async (req, res, next) => {
@@ -150,6 +190,23 @@ router.post("/cards/:id/swipe", requireAuth, async (req, res, next) => {
       "SELECT direction FROM swipes WHERE user_id = ? AND card_id = ?",
       [req.userId, req.params.id],
     );
+    if (existing[0]?.direction !== direction) {
+      const [[availability]] = await connection.execute(
+        `SELECT (c.closed_at IS NOT NULL OR ${cardExpired}) AS unavailable FROM cards c WHERE c.id = ?`,
+        [req.params.id],
+      );
+      if (availability.unavailable) {
+        await connection.rollback();
+        return res.status(409).json({ error: "This card is no longer open.", code: "CARD_UNAVAILABLE" });
+      }
+    }
+    const countConnections = async () => {
+      const [[row]] = await connection.execute(
+        "SELECT COUNT(*) AS total FROM swipes WHERE card_id = ? AND direction = 'right'",
+        [req.params.id],
+      );
+      return Number(row.total);
+    };
     const upgrading =
       existing[0]?.direction === "left" && direction === "right";
     if (existing[0] && !upgrading) {
@@ -163,6 +220,7 @@ router.post("/cards/:id/swipe", requireAuth, async (req, res, next) => {
         );
         conversationId = conversations[0]?.id || null;
       }
+      const connectionCount = await countConnections();
       await connection.rollback();
       if (existing[0].direction !== direction)
         return res
@@ -172,6 +230,7 @@ router.post("/cards/:id/swipe", requireAuth, async (req, res, next) => {
         direction,
         conversation_id: conversationId,
         already_recorded: true,
+        connection_count: connectionCount,
       });
     }
     if (upgrading)
@@ -199,8 +258,9 @@ router.post("/cards/:id/swipe", requireAuth, async (req, res, next) => {
         [conversationId, req.userId, contextMessage],
       );
     }
+    const connectionCount = await countConnections();
     await connection.commit();
-    res.status(201).json({ direction, conversation_id: conversationId });
+    res.status(201).json({ direction, conversation_id: conversationId, connection_count: connectionCount });
   } catch (error) {
     await connection.rollback();
     next(error);

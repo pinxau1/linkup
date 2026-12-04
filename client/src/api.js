@@ -17,6 +17,7 @@ export async function api(path, options = {}) {
     if (response.status === 401) window.dispatchEvent(new Event('linkup:unauthorized'));
     const error = new Error(data.error || 'Something went wrong.');
     error.status = response.status;
+    error.code = data.code;
     throw error;
   }
   return data;
