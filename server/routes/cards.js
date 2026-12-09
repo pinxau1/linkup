@@ -3,8 +3,18 @@ import { pool } from "../db/pool.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { clean } from "../utils/clean.js";
 import { cardExpired, cardSelect, formatCard, manilaToday } from "../db/cards.js";
+import { CARD_TITLE_LIMIT, CARD_BODY_LIMIT, cardDraftEnabled, generateCardDraft } from "../services/cardDraft.js";
 
 export const router = Router();
+const draftCooldownMs = 15_000;
+const draftCooldowns = new Map();
+
+function cardText(input) {
+  const title = clean(input?.title);
+  const body = clean(input?.body);
+  if (!title || !body || title.length > CARD_TITLE_LIMIT || body.length > CARD_BODY_LIMIT) return null;
+  return { title, body };
+}
 
 // Lists the newest cards for the feed.
 router.get("/cards", requireAuth, async (req, res, next) => {
@@ -34,19 +44,57 @@ router.get("/cards/deck", requireAuth, async (req, res, next) => {
   }
 });
 
+// Suggests card text for the user to review in the composer.
+router.post("/cards/draft", requireAuth, async (req, res) => {
+  const idea = clean(req.body?.idea);
+  if (!idea || idea.length > 500) {
+    return res.status(400).json({ error: "Enter a collaboration idea of up to 500 characters.", code: "INVALID_IDEA" });
+  }
+  if (!cardDraftEnabled) {
+    return res.status(503).json({ error: "AI drafting is unavailable on this server.", code: "DRAFT_UNAVAILABLE" });
+  }
+
+  const now = Date.now();
+  const retryAt = draftCooldowns.get(req.userId);
+  if (retryAt > now) {
+    res.set("Retry-After", String(Math.ceil((retryAt - now) / 1000)));
+    return res.status(429).json({ error: "Wait a few seconds before requesting another draft.", code: "DRAFT_RATE_LIMIT" });
+  }
+  const nextDraftAt = now + draftCooldownMs;
+  draftCooldowns.set(req.userId, nextDraftAt);
+  setTimeout(() => {
+    if (draftCooldowns.get(req.userId) === nextDraftAt) draftCooldowns.delete(req.userId);
+  }, draftCooldownMs).unref();
+
+  const signal = AbortSignal.timeout(12_000);
+  try {
+    const draft = cardText(await generateCardDraft(idea, signal));
+    if (!draft) {
+      return res.status(502).json({ error: "The draft did not fit the card fields. Try again with a shorter idea.", code: "INVALID_DRAFT" });
+    }
+    return res.json(draft);
+  } catch (error) {
+    if (signal.aborted) {
+      return res.status(504).json({ error: "Drafting took too long. Try again shortly.", code: "DRAFT_TIMEOUT" });
+    }
+    console.error("Gemini card draft request failed", { status: error?.status });
+    return res.status(502).json({ error: "Could not generate a draft. Try again shortly.", code: "DRAFT_FAILED" });
+  }
+});
+
 // Creates a card owned by the current user.
 router.post("/cards", requireAuth, async (req, res, next) => {
   try {
-    const title = clean(req.body.title);
-    const body = clean(req.body.body);
-    if (!title || !body || title.length > 20 || body.length > 100) {
+    const text = cardText(req.body);
+    if (!text) {
       return res
         .status(400)
         .json({
           error:
-            "Title must be at most 20 characters and description at most 100.",
+            `Title must be at most ${CARD_TITLE_LIMIT} characters and description at most ${CARD_BODY_LIMIT}.`,
         });
     }
+    const { title, body } = text;
     const expiresOn = req.body.expires_on ?? null;
     if (expiresOn !== null) {
       const valid = typeof expiresOn === "string" && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(expiresOn);

@@ -10,6 +10,10 @@ export function Feed({ currentUser, onOpenDeck, onViewProfile }) {
   const [form, setForm] = useState({ title: '', body: '', expires_on: '' });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [idea, setIdea] = useState('');
+  const [drafting, setDrafting] = useState(false);
+  const [draftError, setDraftError] = useState('');
+  const [draftReady, setDraftReady] = useState(false);
   const [error, setError] = useState('');
   const [collaboratingId, setCollaboratingId] = useState(null);
 
@@ -26,14 +30,37 @@ export function Feed({ currentUser, onOpenDeck, onViewProfile }) {
 
   async function createCard(event) {
     event.preventDefault();
+    if (drafting || saving) return;
     setSaving(true);
     setError('');
     try {
       const data = await api('/cards', { method: 'POST', body: JSON.stringify({ ...form, expires_on: form.expires_on || null }) });
       setCards((items) => [data.card, ...items]);
       setForm({ title: '', body: '', expires_on: '' });
+      setIdea('');
+      setDraftError('');
+      setDraftReady(false);
     } catch (err) { setError(err.message); }
     finally { setSaving(false); }
+  }
+
+  async function draftCard() {
+    if (!idea.trim() || drafting || saving) return;
+    setDrafting(true);
+    setDraftError('');
+    setDraftReady(false);
+    try {
+      const { title, body } = await api('/cards/draft', {
+        method: 'POST',
+        body: JSON.stringify({ idea }),
+      });
+      setForm((current) => ({ ...current, title, body }));
+      setDraftReady(true);
+    } catch (err) {
+      setDraftError(err.message);
+    } finally {
+      setDrafting(false);
+    }
   }
 
   async function like(id) {
@@ -77,13 +104,31 @@ export function Feed({ currentUser, onOpenDeck, onViewProfile }) {
       <form className="composer" onSubmit={createCard}>
         <img className="avatar" src="/defaultprofile.jpg" alt="" />
         <div>
-          <input aria-label="Post title" placeholder="Collaboration title" maxLength="20" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
-          <textarea aria-label="Post description" placeholder="Describe the opportunity in 100 characters…" maxLength="100" rows="3" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} required />
+          <label className="draft-field">
+            Collaboration idea (optional)
+            <textarea
+              placeholder="Need a designer for our campus recycling app"
+              maxLength={500}
+              rows={2}
+              value={idea}
+              onChange={(event) => { setIdea(event.target.value); setDraftReady(false); }}
+              aria-describedby="draft-help"
+              disabled={drafting || saving}
+            />
+          </label>
+          <small id="draft-help" className="character-count">Draft with AI sends your idea to Google Gemini and fills in the title and description.</small>
+          <button type="button" className="secondary" onClick={draftCard} disabled={!idea.trim() || drafting || saving}>
+            {drafting ? 'Drafting…' : 'Draft with AI'}
+          </button>
+          {draftError && <p className="notice error" role="alert">{draftError}</p>}
+          <input aria-label="Post title" placeholder="Collaboration title" maxLength="20" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} disabled={drafting} required />
+          <textarea aria-label="Post description" placeholder="Describe the opportunity in 100 characters…" maxLength="100" rows="3" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} disabled={drafting} required />
           <small className="character-count">Title: {form.title.length} of 20 · Description: {form.body.length} of 100</small>
+          {draftReady && <small className="character-count" role="status">Draft ready. Review and edit it before posting.</small>}
           <label className="expiry-field">Expiry date (optional, Manila time)
             <input type="date" value={form.expires_on} onChange={(e) => setForm({ ...form, expires_on: e.target.value })} />
           </label>
-          <button className="primary" disabled={saving}>{saving ? 'Posting…' : 'Post to feed'}</button>
+          <button type="submit" className="primary" disabled={saving || drafting}>{saving ? 'Posting…' : 'Post to feed'}</button>
         </div>
       </form>
       {error && <p className="notice error" role="alert">{error}</p>}

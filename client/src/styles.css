@@ -115,6 +115,7 @@ label small { color: var(--muted); font-weight: 400; letter-spacing: 0; }
 .composer > div { display: grid; gap: .7rem; }
 .composer input, .composer textarea { padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.45); }
 .composer button { justify-self: end; }
+.draft-field { display: grid; gap: .4rem; }
 .card-list { display: grid; gap: 1rem; }
 .post-card { position: relative; padding: 1.45rem; overflow: hidden; transition: transform .25s, box-shadow .25s; }
 .post-card::before { content: ''; position: absolute; top: 0; left: 0; width: 5px; height: 100%; background: var(--brand); opacity: 0; transition: opacity .2s; }
