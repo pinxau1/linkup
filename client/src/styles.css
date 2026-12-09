@@ -111,11 +111,24 @@ label small { color: var(--muted); font-weight: 400; letter-spacing: 0; }
 .pill-button span { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 50%; color: white; background: var(--ink); }
 
 .composer, .post-card, .settings-card { border: 1px solid rgba(255,255,255,.7); border-radius: 22px; background: var(--glass); box-shadow: 0 12px 36px rgba(16,54,76,.07); backdrop-filter: blur(20px); }
-.composer { display: grid; grid-template-columns: auto 1fr; gap: 1rem; padding: 1.3rem; margin-bottom: 1.1rem; }
-.composer > div { display: grid; gap: .7rem; }
+.composer { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 1rem; padding: 1.15rem; margin-bottom: 1.1rem; }
+.composer > div { display: grid; gap: .55rem; min-width: 0; }
 .composer input, .composer textarea { padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.45); }
-.composer button { justify-self: end; }
-.draft-field { display: grid; gap: .4rem; }
+.composer input:focus-visible, .composer textarea:focus-visible { outline: 2px solid var(--brand-dark); outline-offset: 2px; }
+.composer-tools, .composer-footer, .draft-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; }
+.composer-footer { align-items: end; border-top: 1px solid var(--line); padding-top: .65rem; }
+.composer-footer .primary { margin-inline-start: auto; }
+.composer .expiry-field { margin: 0; max-width: 100%; font-size: .75rem; }
+.composer-sparkle { display: grid; place-items: center; flex: 0 0 44px; min-height: 44px; margin-inline-start: auto; border: 1px solid var(--line); border-radius: 50%; color: var(--brand-dark); background: var(--paper); }
+.composer-sparkle:hover, .composer-sparkle[aria-expanded="true"] { background: #e0eef9; border-color: var(--brand-dark); }
+.draft-panel { display: grid; grid-template-columns: minmax(0,1fr); gap: .55rem; padding: .75rem; border: 1px solid var(--line); border-radius: 14px; background: #eaf3fa; }
+.draft-panel[hidden] { display: none; }
+.draft-field { grid-template-columns: minmax(0,1fr); gap: .4rem; }
+.draft-field textarea { font-size: .9rem; font-weight: 400; letter-spacing: normal; }
+.draft-actions small, .draft-status { color: var(--muted); font-size: .75rem; }
+.draft-actions button { min-height: 44px; margin-inline-start: auto; padding: .5rem .9rem; }
+.draft-actions button[aria-disabled="true"] { color: var(--muted); cursor: default; }
+.composer .notice { margin: 0; }
 .card-list { display: grid; gap: 1rem; }
 .post-card { position: relative; padding: 1.45rem; overflow: hidden; transition: transform .25s, box-shadow .25s; }
 .post-card::before { content: ''; position: absolute; top: 0; left: 0; width: 5px; height: 100%; background: var(--brand); opacity: 0; transition: opacity .2s; }
@@ -320,7 +333,7 @@ label small { color: var(--muted); font-weight: 400; letter-spacing: 0; }
   .auth-tabs { margin-top: 1.5rem; }
   .view-header, .deck-header { flex-direction: column; }
   .view-header h1, .deck-header h1 { font-size: 2.55rem; }
-  .composer { grid-template-columns: 1fr; }
+  .composer { grid-template-columns: minmax(0,1fr); }
   .composer > .avatar { display: none; }
   .card-author time { display: none; }
   .deck-stage { width: 100%; height: 55vh; min-height: 455px; margin-top: .4rem; }
