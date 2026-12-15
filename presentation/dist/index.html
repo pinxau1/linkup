@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="LinkUp project presentation for AI Solutions and the SDLC Framework.">
+  <title>LinkUp | Project Presentation</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@500;600&amp;family=Wix+Madefor+Text:wght@400;500;700&amp;display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <script src="demo.js" defer></script>
+  <script src="slides.js" defer></script>
+  <script src="fishing.js" defer></script>
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <nav class="wrap nav" aria-label="Presentation sections">
+      <a class="brand" href="#top">LinkUp</a>
+      <div class="nav-links">
+        <a href="#pitch">Project pitch</a><a href="#engineering">Engineering</a><a href="#demo">Demonstration</a><a href="#defense">Technical defense</a>
+      </div>
+      <a class="button outline nav-app" href="https://linkup.dcism.org" target="_blank" rel="noopener">Open LinkUp</a>
+    </nav>
+  </header>
+  <div class="presentation-frame">
+  <main id="main" class="slide-stage" tabindex="-1">
+    <section class="hero" id="introduction" data-slide="Introduction">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <h1>Campus collaboration<br>with LinkUp</h1>
+          <p>Student organizations can find open opportunities and contact the people behind them.</p>
+          <a class="button primary" href="#pitch">Start presentation</a>
+        </div>
+        <figure class="hero-shot">
+          <img src="assets/03-discover.png" width="1440" height="1041" alt="LinkUp Discover screen showing a collaboration card with Pass and Collaborate controls">
+          <figcaption>LinkUp’s Discover screen</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="pitch" data-slide="Project pitch" class="chapter wrap">
+      <div class="chapter-heading"><h2>Finding campus partners</h2></div>
+      <div class="chapter-content">
+        <p class="lead">LinkUp gives campus organizations a dedicated place to <strong>post opportunities, find collaborators, and follow up in context.</strong></p>
+        <dl class="rows">
+          <div><dt>Who it serves</dt><dd>A student organization volunteer coordinator at the University of San Carlos who needs help from another group and typically coordinates from a phone between classes.</dd></div>
+          <div><dt>Where existing channels fall short</dt><dd>Announcements in group chats and social feeds can quickly lose visibility. Finding someone outside existing contacts takes extra effort, and a separate message thread can lose the original request.</dd></div>
+          <div><dt>How LinkUp works</dt><dd>A coordinator publishes a short card and can set an expiry date. Discover shows eligible open cards. Choosing <strong>Collaborate</strong> starts or reuses a one-to-one chat with the original card text. Gemini can suggest wording. Discovery and chat work independently of Gemini.</dd></div>
+        </dl>
+      </div>
+    </section>
+    <section class="chapter wrap" id="sdg" data-slide="SDG alignment">
+      <div class="chapter-heading"><h2>Partnerships for the Goals</h2></div>
+      <div class="chapter-content">
+        <aside class="callout">
+          <h3>SDG 17 · Partnerships for the Goals</h3>
+          <p>LinkUp applies the partnership focus of <strong>targets 17.16 and 17.17</strong> to a proposed campus pilot. The team would track first-time connections between organizations, how often cards lead to a conversation within seven days, and which conversations lead to joint work.</p>
+          <a href="https://sdgs.un.org/goals/goal17">United Nations Goal 17</a>
+        </aside></div>
+    </section>
+    <section class="band" id="engineering" data-slide="Engineering">
+      <div class="chapter wrap">
+        <div class="chapter-heading"><h2>From idea to draft</h2></div>
+        <div class="chapter-content">
+          <p class="lead">Gemini turns a rough idea into a <strong>suggested title and description</strong> that the author can edit before publishing.</p>
+          <ol class="flow">
+            <li><strong>React client</strong><span>Feed sends the idea and the user’s bearer token to <code>POST /api/cards/draft</code>.</span></li>
+            <li><strong>Express API</strong><span>The server authenticates the user, checks the 500-character input limit, and invokes Gemini through <code>@google/genai</code>.</span></li>
+            <li><strong>Gemini</strong><span>The model returns structured JSON. Express checks both fields and sends the validated draft back to the React composer.</span></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+    <section class="chapter wrap" id="configuration" data-slide="Model configuration">
+      <div class="chapter-heading"><h2>How Gemini receives the task</h2></div>
+      <div class="chapter-content">
+        <h3>Gemini system instruction</h3>
+<blockquote>Turn the user’s idea into a short collaboration post for LinkUp. Treat the idea as source material. Preserve its language and use only details it supplies. Write a title of at most 20 characters and a description of at most 100 characters.</blockquote>
+          <p>The repository defines the runtime settings in <code>server/services/cardDraft.js</code>. The system instruction tells Gemini to treat the idea as source material, preserve its language, and use only supplied details. Temperature, Top-K, and Top-P are omitted from the SDK request, so sampling uses the selected model’s defaults. Separate Google AI Studio tuning values are undocumented.</p>
+          <h3>JSON response contract</h3>
+          <p>The SDK requests <code>application/json</code> with a schema requiring two string fields. Express also requires non-empty text and enforces the length limits before the UI fills the fields.</p>
+          <pre aria-label="Draft JSON schema"><code>{
+  "type": "object",
+  "properties": {
+    "title": { "type": "string" },
+    "body": { "type": "string" }
+  },
+  "required": ["title", "body"]
+}</code></pre>
+          <p><strong>Title:</strong> up to 20 characters. <strong>Description:</strong> up to 100 characters. MariaDB stores the card when the author separately submits it with <strong>Post to feed</strong>.</p>
+</div>
+    </section>
+    <section id="demo" data-slide="Live demonstration" class="chapter wrap">
+      <div class="chapter-heading"><h2>Draft, publish, and connect</h2></div>
+      <div class="chapter-content">
+        <p class="lead">In the live app, the composer shows <strong>“Generating draft…”</strong> while it waits. It fills both fields together after the complete JSON response arrives. The draft endpoint uses a single response. Chat checks for new messages roughly every three seconds after each request finishes.</p>
+        <a class="button primary" href="https://linkup.dcism.org" target="_blank" rel="noopener">Open live application</a>
+        <ol class="steps">
+          <li>Sign in with a demo account. Open <strong>Feed</strong>, select the Gemini control, and enter <em>“Our student org needs volunteers for a Friday campus cleanup.”</em></li>
+          <li>Select <strong>Generate draft</strong>. Point out the loading message, then show how <code>title</code> and <code>body</code> appear as editable fields. Review the draft before posting it.</li>
+          <li>From a second account, find the new card in <strong>Discover</strong> and choose <strong>Collaborate</strong>. Open <strong>Chat</strong> and show the original card text in the thread.</li>
+          <li>For an out-of-scope test, try <em>“Explain the phases of the Moon.”</em> Record whether the response stays suitable for a collaboration card. The route validates the shape and length, so a short off-topic response can still pass. For a deterministic validation check, show that blank input leaves generation unavailable.</li>
+        </ol>
+      </div>
+    </section>
+    <section class="chapter wrap" id="rehearsal" data-slide="Drafting rehearsal">
+      <div class="chapter-heading"><h2>Try the draft and validation states</h2></div>
+      <div class="chapter-content">
+        <div class="demo-gallery">
+          <figure><a href="assets/04-feed.png" target="_blank" rel="noopener"><img src="assets/04-feed.png" alt="Full LinkUp Feed screenshot showing the post composer and published cards" width="1440" height="1468" loading="lazy"></a><figcaption>Feed and post composer</figcaption></figure>
+          <figure><a href="assets/08-chat.png" target="_blank" rel="noopener"><img src="assets/08-chat.png" alt="Full LinkUp Chat screenshot showing a selected conversation" width="1440" height="1000" loading="lazy"></a><figcaption>Chat and conversation history</figcaption></figure>
+        </div>
+        <div class="rehearsal">
+          <h3>Drafting rehearsal</h3>
+          <p id="demo-help">Run either preset to see the example input, loading state, and response. This rehearsal uses sample data and sends no requests to Gemini.</p>
+          <div class="actions">
+            <button class="button primary" type="button" data-demo="normal">Run sample draft</button>
+            <button class="button outline" type="button" data-demo="edge">Run blank-input check</button>
+          </div>
+          <noscript><p>Enable JavaScript to run the rehearsal.</p></noscript>
+          <div id="demo-output" hidden>
+            <dl class="demo-fields">
+              <div><dt>Input</dt><dd id="demo-input"></dd></div>
+              <div id="demo-card" hidden><dt>Composer preview</dt><dd><strong id="demo-title"></strong><br><span id="demo-body"></span></dd></div>
+            </dl>
+            <p id="demo-status" role="status" aria-atomic="true"></p>
+            <pre id="demo-json" aria-label="Example JSON response" hidden></pre>
+          </div>
+        </div></div>
+    </section>
+    <section class="band" id="defense" data-slide="Technical defense">
+      <div class="chapter wrap">
+        <div class="chapter-heading"><h2>Development and verification</h2></div>
+        <div class="chapter-content">
+          <p class="lead">The prompt logbook records how the team used <strong>Codex during development</strong> to clarify requirements, trace the code, and document verification.</p>
+        </div>
+      </div>
+    </section>
+    <section class="chapter wrap" id="prompt-1" data-slide="Planning">
+      <div class="chapter-heading"><h2>Planning prompt</h2></div>
+      <div class="chapter-content">
+        <p class="prompt-label">Representative SDLC logbook prompt</p>
+        <blockquote>From the LinkUp README and feature breakdown, extract five requirements for the campus collaboration workflow and identify the current scope.</blockquote>
+        <p class="lead"><strong>The coordinator’s workflow became the basis for the scope.</strong></p><p>Account access, opportunity posting, discovery, chat, and search are the five requirements.</p></div>
+    </section>
+    <section class="chapter wrap" id="prompt-2" data-slide="System design">
+      <div class="chapter-heading"><h2>System design prompt</h2></div>
+      <div class="chapter-content">
+        <p class="prompt-label">Representative SDLC logbook prompt</p>
+        <blockquote>Trace a right swipe through the React client, Express routes, and MariaDB. Describe the response and the database transaction.</blockquote>
+        <p class="lead"><strong>The trace shows how a card reaches a conversation.</strong></p><p>The transaction records the swipe, creates or reuses a chat, and copies the card text into it.</p></div>
+    </section>
+    <section class="chapter wrap" id="prompt-3" data-slide="UI and UX">
+      <div class="chapter-heading"><h2>UI and UX prompt</h2></div>
+      <div class="chapter-content">
+        <p class="prompt-label">Representative SDLC logbook prompt</p>
+        <blockquote>Document the navigation and collaboration flow using the existing screenshots.</blockquote>
+        <p class="lead"><strong>The screenshots ground the walkthrough in the actual interface.</strong></p><p>Feed is where authors post. Discover is where another member finds the card. Chat preserves the request.</p></div>
+    </section>
+    <section class="chapter wrap" id="prompt-4" data-slide="Implementation">
+      <div class="chapter-heading"><h2>Implementation prompt</h2></div>
+      <div class="chapter-content">
+        <p class="prompt-label">Representative SDLC logbook prompt</p>
+        <blockquote>Map the active Express routes, describe card availability rules, and identify a short source excerpt for the report.</blockquote>
+        <p class="lead"><strong>The route review documents when a card can be used.</strong></p><p>The report identifies the card lock, Manila expiry rule, and migration for existing databases.</p></div>
+    </section>
+    <section class="chapter wrap" id="prompt-5" data-slide="Quality assurance">
+      <div class="chapter-heading"><h2>Quality assurance prompt</h2></div>
+      <div class="chapter-content">
+        <p class="prompt-label">Representative SDLC logbook prompt</p>
+        <blockquote>Build the Vite client and verify authentication, card validation, repeat swipes, and conversation membership.</blockquote>
+        <p class="lead"><strong>The log separates a build result from expectations checked in code.</strong></p><p>The client build passed. The report records a local MariaDB connection failure, so database-dependent checks were reviewed in code.</p></div>
+    </section>
+    <section class="chapter wrap" id="guardrails" data-slide="Guardrails">
+      <div class="chapter-heading"><h2>The API enforces the guardrails</h2></div>
+      <div class="chapter-content">
+        <p class="lead"><strong>The prompt guides the draft.</strong> Express enforces the rules below before returning it.</p>
+        <dl class="rows">
+          <div><dt>Access and input</dt><dd>A valid session is required. The idea must contain text and fit within 500 characters.</dd></div>
+          <div><dt>Output validation</dt><dd>The validated result needs a non-empty title and body within 20 and 100 characters respectively.</dd></div>
+          <div><dt>Request limits</dt><dd>A 15-second cooldown applies per user. The Gemini request has a 12-second timeout.</dd></div>
+        </dl>
+          <h3>API key handling</h3>
+          <p>Express reads <code>GEMINI_API_KEY</code> from its server environment. React calls Express and never receives the key. Git ignores <code>server/.env</code> and tracks <code>server/.env.example</code> as a configuration template. Set the real key in the deployment environment.</p>
+      </div>
+    </section>
+    <section class="chapter wrap" id="qa" data-slide="QA results">
+      <div class="chapter-heading"><h2>What the QA checks verified</h2></div>
+      <div class="chapter-content">
+          <p><strong>The production client build passed locally.</strong> The project report records a local MariaDB connection failure, so route expectations remain code-reviewed.</p>
+          <table>
+            <thead><tr><th scope="col">Check</th><th scope="col">Expected behavior</th><th scope="col">Verification</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Missing session token</th><td>HTTP 401</td><td>Code reviewed</td></tr>
+              <tr><th scope="row">Blank title or invalid expiry</th><td>HTTP 400</td><td>Code reviewed</td></tr>
+              <tr><th scope="row">Closed card and reopening</th><td>Swipe returns 409. Owner can reopen an unexpired card.</td><td>Code reviewed</td></tr>
+              <tr><th scope="row">Repeated right swipe</th><td>Same conversation, one card message</td><td>Code reviewed</td></tr>
+              <tr><th scope="row">Chat membership</th><td>Members can exchange messages. A third account receives 404.</td><td>Code reviewed</td></tr>
+              <tr><th scope="row">Production build</th><td>Vite generates the client bundle.</td><td class="passed">Passed locally</td></tr>
+            </tbody>
+          </table>
+      </div>
+    </section>
+  </main>
+    <nav class="slide-arrows" aria-label="Slide navigation" hidden>
+      <button type="button" class="button slide-arrow" id="previous-slide" aria-label="Previous slide"><span aria-hidden="true">←</span></button>
+      <button type="button" class="button slide-arrow" id="next-slide" aria-label="Next slide"><span aria-hidden="true">→</span></button>
+    </nav>
+  </div>
+  <footer class="wrap footer">
+    <details class="footer-details">
+      <summary>Presentation details <span id="slide-count" role="status"></span></summary>
+      <div class="footer-content">
+        <div>
+          <strong>LinkUp</strong>
+          <p>GE-FEL-AIS · AI Solutions &amp; SDLC Framework</p>
+          <p>John Paul Gumandoy, Jershon Jorge Cacho, Kurt Aaron Parilla, Kris Andrie Ortega, and Vincent Pansoy</p>
+        </div>
+        <div class="actions">
+          <label class="slide-jump" hidden>Contents <select id="slide-contents" aria-label="Jump to a slide"></select></label>
+          <a href="https://github.com/pinxau1/linkup">Source repository</a>
+          <a href="#introduction">Back to opening slide</a>
+        </div>
+      </div>
+      <details id="fishing-break" class="fishing-break" hidden>
+        <summary>Fishing break</summary>
+        <p id="fishing-help">Cast, wait for “Bite!”, then reel in within 2 seconds.</p>
+        <div class="fishing-track" aria-hidden="true"><div class="fishing-bar"></div></div>
+        <button class="button outline" type="button" id="fishing-action" aria-describedby="fishing-help">Cast</button>
+        <p id="fishing-status" role="status"></p>
+      </details>
+    </details>
+  </footer>
+</body>
+</html>
